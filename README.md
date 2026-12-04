@@ -1,5 +1,5 @@
 # BrailleBattle
-# 🦯 ECHO-BRAILLE 3D (Permadeath Edition)
+# 🦯 Braille Battle 
 
 **🌐 Choose your language / Scegli la tua lingua / Elige tu idioma:**
 [🇬🇧 English](#-english) • [🇮🇹 Italiano](#-italiano) • [🇪🇸 Español](#-español)
@@ -8,7 +8,7 @@
 
 ## 🇬🇧 English
 
-**ECHO-BRAILLE 3D** is an open-source, single-file 3D roguelike web game designed to promote and spread **Braille literacy** through engaging gameplay[cite: 1].
+**Braille Battle ** is an open-source, single-file 3D roguelike web game designed to promote and spread **Braille literacy** through engaging gameplay[cite: 1].
 
 Trapped in complete darkness, you navigate a procedural maze using echolocation (Sonar) and cast powers or unlock sealed doors by composing real 6-dot Braille characters on a tactile-style console[cite: 1].
 
@@ -41,7 +41,7 @@ Licensed under the **MIT License** — free to use, modify, translate, and distr
 
 ## 🇮🇹 Italiano
 
-**ECHO-BRAILLE 3D** è un videogioco web roguelike 3D open-source, contenuto in un unico file, progettato per diffondere e insegnare la **scrittura e lettura Braille** giocando[cite: 1].
+**Braille Battle ** è un videogioco web roguelike 3D open-source, contenuto in un unico file, progettato per diffondere e insegnare la **scrittura e lettura Braille** giocando[cite: 1].
 
 Immerso nel buio totale, esplori un labirinto procedurale usando l'ecolocalizzazione (Sonar) e attivi poteri o apri porte sigillate componendo vere lettere Braille a 6 punti su una console tattile virtuale[cite: 1].
 
@@ -74,7 +74,7 @@ Rilasciato sotto **Licenza MIT**: chiunque può usare, modificare, tradurre e di
 
 ## 🇪🇸 Español
 
-**ECHO-BRAILLE 3D** es un videojuego web roguelike 3D de código abierto, contenido en un único archivo, diseñado para difundir y enseñar la **lectoescritura Braille** jugando[cite: 1].
+**Braille Battle ** es un videojuego web roguelike 3D de código abierto, contenido en un único archivo, diseñado para difundir y enseñar la **lectoescritura Braille** jugando[cite: 1].
 
 Atrapado en la oscuridad total, exploras un laberinto procedural mediante ecolocalización (Sonar) y activas poderes o abres puertas selladas componiendo letras Braille reales de 6 puntos en una consola táctil virtual[cite: 1].
 
