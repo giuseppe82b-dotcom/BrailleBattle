@@ -1,0 +1,1594 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ECHO-BRAILLE // Il Percorso</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --bg: #040406;
+    --accent: #00f0ff;
+    --gate: #c84bff;
+    --goal: #ffd700;
+    --safe: #00ff88;
+    --danger: #ff3b5c;
+    --panel-bg: rgba(12, 16, 24, 0.88);
+    --border: rgba(255, 255, 255, 0.22);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; touch-action: none; }
+  body { background-color: var(--bg); color: #fff; font-family: 'Segoe UI', system-ui, sans-serif; overflow: hidden; width: 100vw; height: 100vh; }
+  #canvas-container { position: fixed; inset: 0; z-index: 1; }
+
+  #rotate-warning { display: none; position: fixed; inset: 0; background: #040406; z-index: 100; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 24px; }
+  @media screen and (orientation: portrait) and (max-width: 900px) { #rotate-warning { display: flex; } }
+  .rotate-icon { font-size: 48px; margin-bottom: 16px; animation: tilt 1.8s infinite ease-in-out; }
+  @keyframes tilt { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-90deg); } }
+
+  #hud-top { position: fixed; top: 10px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; pointer-events: none; z-index: 15; }
+  .stat-group { display: flex; gap: 12px; background: var(--panel-bg); padding: 6px 12px; border-radius: 10px; border: 1px solid var(--border); backdrop-filter: blur(6px); pointer-events: auto; align-items: center; }
+  .stat { display: flex; flex-direction: column; align-items: center; }
+  .stat-label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.7px; opacity: 0.75; }
+  .stat-val { font-size: 15px; font-weight: 700; }
+  #val-safe { color: var(--safe); }
+  #val-dist { color: var(--goal); }
+  #val-sup { color: #fff; }
+  #val-lvl { color: var(--accent); }
+
+  #mission-box { flex: 1; max-width: 400px; background: var(--panel-bg); border: 1px solid var(--accent); border-radius: 10px; padding: 6px 12px; backdrop-filter: blur(8px); pointer-events: auto; box-shadow: 0 0 15px rgba(0, 240, 255, 0.15); }
+  .mission-header { display: flex; justify-content: space-between; font-size: 10px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--accent); font-weight: 700; margin-bottom: 2px; }
+  #mission-desc { font-size: 12px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .progress-track { width: 100%; height: 5px; background: rgba(255,255,255,0.12); border-radius: 3px; margin-top: 4px; overflow: hidden; }
+  #mission-bar { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--safe)); transition: width 0.2s ease; }
+  #btn-mute, #btn-help-open { background: none; border: none; color: #fff; font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  #btn-help-open { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--accent); color: var(--accent); font-size: 13px; font-weight: 800; }
+
+  #gate-prompt { position: fixed; top: 72px; left: 50%; transform: translateX(-50%); background: rgba(28, 12, 42, 0.94); border: 1px solid var(--gate); color: #fff; padding: 6px 16px; border-radius: 16px; font-size: 12px; font-weight: 700; z-index: 25; box-shadow: 0 0 20px rgba(200, 75, 255, 0.45); pointer-events: none; }
+  #unlock-banner { position: fixed; top: 108px; left: 50%; transform: translateX(-50%) translateY(-15px); background: rgba(0, 240, 255, 0.95); color: #000; padding: 8px 18px; border-radius: 20px; font-weight: 800; font-size: 13px; z-index: 30; opacity: 0; pointer-events: none; transition: all 0.3s ease; box-shadow: 0 0 25px rgba(0, 240, 255, 0.7); text-align: center; max-width: 90vw; }
+  #unlock-banner.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  #joystick-zone { position: fixed; bottom: 14px; left: 16px; width: 126px; height: 126px; z-index: 20; display: flex; justify-content: center; align-items: center; }
+  #joystick-base { width: 112px; height: 112px; border-radius: 50%; background: rgba(255, 255, 255, 0.08); border: 2px solid rgba(255, 255, 255, 0.25); position: relative; backdrop-filter: blur(4px); }
+  #joystick-stick { width: 44px; height: 44px; border-radius: 50%; background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 15px rgba(255, 255, 255, 0.5); position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+
+  #right-controls { position: fixed; bottom: 12px; right: 12px; display: flex; align-items: flex-end; gap: 10px; z-index: 20; }
+  #btn-sonar-touch { width: 72px; height: 72px; border-radius: 50%; background: rgba(0, 240, 255, 0.16); border: 2px solid var(--accent); color: var(--accent); font-weight: 800; font-size: 12px; letter-spacing: 1px; box-shadow: 0 0 18px rgba(0, 240, 255, 0.25); cursor: pointer; backdrop-filter: blur(6px); }
+  #btn-sonar-touch:active { transform: scale(0.92); background: rgba(0, 240, 255, 0.35); }
+
+  #braille-console { background: var(--panel-bg); border: 1px solid var(--border); border-radius: 14px; padding: 9px 11px; display: flex; flex-direction: column; align-items: center; gap: 5px; box-shadow: 0 8px 25px rgba(0,0,0,0.85); backdrop-filter: blur(8px); transition: opacity 0.3s ease, border-color 0.2s ease; }
+  #braille-console.locked-state { opacity: 0.45; }
+  #braille-console.gate-ready { border-color: var(--gate); box-shadow: 0 0 20px rgba(200, 75, 255, 0.5); }
+  .braille-grid { display: grid; grid-template-columns: repeat(2, 31px); grid-template-rows: repeat(3, 31px); gap: 6px 11px; padding: 6px; background: rgba(0,0,0,0.55); border-radius: 8px; }
+  .dot-btn { width: 31px; height: 31px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.4); background: transparent; cursor: pointer; position: relative; }
+  .dot-btn.active { background: #ffffff; border-color: #ffffff; box-shadow: 0 0 10px #ffffff, 0 0 16px var(--accent); }
+  .dot-btn::after { content: attr(data-num); position: absolute; font-size: 9px; color: rgba(255,255,255,0.4); top: 50%; left: 50%; transform: translate(-50%, -50%); }
+  .dot-btn.active::after { color: #000; font-weight: bold; }
+  #detected-letter { font-size: 11px; font-weight: 600; min-height: 15px; color: #fff; text-align: center; max-width: 125px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .console-actions { display: flex; gap: 5px; width: 100%; }
+  button.action-btn { flex: 1; padding: 5px 6px; border-radius: 6px; border: none; font-weight: 700; cursor: pointer; font-size: 10px; text-transform: uppercase; }
+  #btn-cast { background: var(--accent); color: #000; }
+  #btn-cast.gate-mode { background: var(--gate); color: #fff; }
+  #btn-cast:disabled { background: #333; color: #777; }
+  #btn-clear { background: rgba(255,255,255,0.15); color: #fff; }
+
+  #help-panel { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); background: var(--panel-bg); border: 1px solid var(--border); border-radius: 10px; padding: 6px 12px; font-size: 11px; z-index: 25; backdrop-filter: blur(8px); max-width: 340px; }
+  #help-toggle { background: none; border: none; color: var(--accent); font-weight: bold; cursor: pointer; font-size: 11px; text-transform: uppercase; }
+  #help-list { margin-top: 6px; display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; line-height: 1.35; color: rgba(255,255,255,0.9); max-height: 40vh; overflow-y: auto; }
+
+  #minimap-canvas { position: fixed; top: 68px; left: 12px; background: rgba(8, 12, 18, 0.92); border: 1px solid var(--accent); border-radius: 8px; z-index: 18; }
+  .hidden { display: none !important; }
+
+  /* Schermata iniziale / Game Over / Vittoria */
+  #overlay { position: fixed; inset: 0; background: rgba(4, 4, 6, 0.95); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 50; text-align: center; padding: 16px; }
+  #overlay h1 { font-size: 36px; letter-spacing: 4px; margin-bottom: 10px; text-shadow: 0 0 24px rgba(0, 240, 255, 0.45); }
+  #overlay-sub { font-size: 13px; letter-spacing: 2px; text-transform: uppercase; color: var(--accent); margin-bottom: 28px; opacity: 0.85; }
+  #overlay-text { max-width: 480px; font-size: 14px; line-height: 1.55; color: #ccc; margin-bottom: 24px; }
+  #btn-start { padding: 14px 36px; font-size: 15px; font-weight: bold; background: #fff; color: #000; border: none; border-radius: 30px; cursor: pointer; box-shadow: 0 0 22px rgba(255,255,255,0.4); transition: transform 0.15s ease; }
+  #btn-start:active { transform: scale(0.96); }
+
+  /* Menù a comparsa Help */
+  #help-modal { position: fixed; inset: 0; background: rgba(4, 4, 6, 0.82); backdrop-filter: blur(6px); display: flex; justify-content: center; align-items: center; z-index: 60; padding: 16px; }
+  .help-card { background: rgba(14, 19, 28, 0.97); border: 1px solid var(--accent); border-radius: 16px; max-width: 560px; width: 100%; max-height: 85vh; display: flex; flex-direction: column; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.9), 0 0 25px rgba(0, 240, 255, 0.2); overflow: hidden; }
+  .help-card-header { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+  .help-card-header h2 { font-size: 16px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--accent); }
+  #btn-help-close { background: rgba(255,255,255,0.12); border: none; color: #fff; width: 28px; height: 28px; border-radius: 50%; font-weight: bold; cursor: pointer; font-size: 14px; }
+  .help-card-body { padding: 16px 18px; overflow-y: auto; touch-action: pan-y; text-align: left; }
+  .help-card-body * { touch-action: pan-y; }
+  .help-card-body p { font-size: 13px; line-height: 1.55; color: #d0d6e0; margin-bottom: 14px; }
+  #legend { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; font-size: 12px; color: #ccc; line-height: 1.4; border-top: 1px solid var(--border); padding-top: 12px; }
+  @media (max-width: 520px) { #legend { grid-template-columns: 1fr; } }
+  .sw { display: inline-block; width: 11px; height: 11px; margin-right: 7px; border-radius: 2px; vertical-align: middle; }
+</style>
+</head>
+<body>
+
+<div id="rotate-warning">
+  <div class="rotate-icon">📱</div>
+  <h2>Ruota lo schermo in orizzontale</h2>
+  <p style="color:#aaa; margin-top:8px;">Il gioco è progettato per essere giocato in modalità Landscape.</p>
+</div>
+
+<div id="canvas-container"></div>
+<canvas id="minimap-canvas" width="115" height="115" class="hidden"></canvas>
+<div id="gate-prompt" class="hidden"></div>
+<div id="unlock-banner"></div>
+
+<div id="hud-top">
+  <div class="stat-group">
+    <div class="stat"><span class="stat-label">Sicurezza</span><span class="stat-val" id="val-safe">100</span></div>
+    <div class="stat"><span class="stat-label">Da casa</span><span class="stat-val" id="val-dist">0 m</span></div>
+    <div class="stat"><span class="stat-label">Rif.</span><span class="stat-val" id="val-sup">3</span></div>
+    <div class="stat"><span class="stat-label">Minaccia</span><span class="stat-val" id="val-lvl">1.0x</span></div>
+  </div>
+  <div id="mission-box">
+    <div class="mission-header">
+      <span id="mission-num">Tappa 1 / 100</span>
+      <span id="mission-count">0 / 1</span>
+    </div>
+    <div id="mission-desc"></div>
+    <div class="progress-track"><div id="mission-bar"></div></div>
+  </div>
+  <div class="stat-group">
+    <button id="btn-help-open" title="Istruzioni e Legenda">?</button>
+    <button id="btn-mute" title="Audio">🔊</button>
+  </div>
+</div>
+
+<div id="help-panel">
+  <button id="help-toggle">▲ Lettere Braille (0/12)</button>
+  <div id="help-list" class="hidden"></div>
+</div>
+
+<div id="joystick-zone">
+  <div id="joystick-base"><div id="joystick-stick"></div></div>
+</div>
+
+<div id="right-controls">
+  <button id="btn-sonar-touch">SONAR</button>
+  <div id="braille-console" class="locked-state">
+    <div class="braille-grid" id="braille-grid">
+      <button class="dot-btn" data-dot="1" data-num="1"></button>
+      <button class="dot-btn" data-dot="4" data-num="4"></button>
+      <button class="dot-btn" data-dot="2" data-num="2"></button>
+      <button class="dot-btn" data-dot="5" data-num="5"></button>
+      <button class="dot-btn" data-dot="3" data-num="3"></button>
+      <button class="dot-btn" data-dot="6" data-num="6"></button>
+    </div>
+    <div id="detected-letter">Nessuna lettera</div>
+    <div class="console-actions">
+      <button class="action-btn" id="btn-clear">Reset</button>
+      <button class="action-btn" id="btn-cast" disabled>Usa</button>
+    </div>
+  </div>
+</div>
+
+<!-- Schermata iniziale pulita -->
+<div id="overlay">
+  <h1>ECHO-BRAILLE</h1>
+  <div id="overlay-sub">Il Percorso</div>
+  <p id="overlay-text" class="hidden"></p>
+  <button id="btn-start">INIZIA IL PERCORSO</button>
+</div>
+
+<!-- Menù a comparsa Help -->
+<div id="help-modal" class="hidden">
+  <div class="help-card">
+    <div class="help-card-header">
+      <h2>Guida &amp; Legenda</h2>
+      <button id="btn-help-close" title="Chiudi">✕</button>
+    </div>
+    <div class="help-card-body">
+      <p>Sei una persona non vedente. All'inizio hai <b>solo il bastone-Sonar</b> (tasto SONAR o Barra Spaziatrice): usalo per capire cosa c'è davanti a te.<br><br>
+      Ogni tappa ti porta a una meta più lontana da casa, seguendo un percorso di strade reali. La <b>voce guida (V)</b> ti dice quando svoltare. Lungo il tragitto troverai <b>persone in senso contrario</b>, <b>auto parcheggiate</b> che invadono il marciapiede, <b>cantieri</b> e <b>veicoli in strada</b>.<br><br>
+      Completa le <b>100 tappe</b> per imparare le <b>12 lettere Braille</b>, che servono alle azioni della vita quotidiana.<br>
+      <span style="color:#ff5e7e;">Se perdi tutta la sicurezza, il percorso ricomincia dalla partenza.</span></p>
+      <div id="legend">
+        <div><span class="sw" style="background:#c9b59a"></span><b>Persona</b>: cammina in senso contrario. Lasciala passare.</div>
+        <div><span class="sw" style="background:#8a6a4a"></span><b>Auto parcheggiata</b>: blocca il marciapiede. Va aggirata.</div>
+        <div><span class="sw" style="background:#2b2b31; border:1px solid #888"></span><b>Carreggiata</b>: è pericoloso camminarci.</div>
+        <div><span class="sw" style="background:#e0e0e0"></span><b>Veicolo in strada</b>: suona il clacson. Non attraversare.</div>
+        <div><span class="sw" style="background:#ffb000"></span><b>Cantiere</b>: blocca il passaggio. Serve una deviazione.</div>
+        <div><span class="sw" style="background:#eeeeee"></span><b>Strisce pedonali</b>: punto di attraversamento.</div>
+        <div><span class="sw" style="background:#c84bff"></span><b>Porta chiusa</b>: si apre con il Braille E.</div>
+        <div><span class="sw" style="background:#ffd700"></span><b>Meta</b>: il negozio o l'ingresso della tappa.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===================== AUDIO =====================
+let audioCtx = null;
+let isMuted = false;
+
+function initAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+function vibrate(p) { if (navigator.vibrate) { try { navigator.vibrate(p); } catch (e) {} } }
+document.getElementById('btn-mute').addEventListener('click', () => {
+  isMuted = !isMuted;
+  document.getElementById('btn-mute').textContent = isMuted ? '🔇' : '🔊';
+});
+
+function playTone({ type = 'sine', from, to = null, start = 0, dur = 0.2, vol = 0.18 }) {
+  if (isMuted || !audioCtx) return;
+  const now = audioCtx.currentTime + start;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(from, now);
+  if (to) osc.frequency.exponentialRampToValueAtTime(to, now + dur);
+  gain.gain.setValueAtTime(vol, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start(now);
+  osc.stop(now + dur);
+}
+
+const SoundFX = {
+  sonar(mega = false) {
+    vibrate(mega ? [40, 30, 80] : 25);
+    playTone({ from: mega ? 520 : 880, to: mega ? 140 : 260, dur: mega ? 0.8 : 0.45, vol: 0.22 });
+  },
+  dot(n, active) {
+    vibrate(15);
+    const f = [0, 330, 392, 440, 523.25, 587.33, 659.25];
+    playTone({ type: active ? 'triangle' : 'sine', from: f[n] * (active ? 1 : 0.75), dur: 0.12, vol: 0.15 });
+  },
+  step() { vibrate(6); },
+  wallBump() { vibrate(8); },
+  bump() { vibrate([50, 30, 70]); playTone({ type: 'square', from: 180, to: 60, dur: 0.2, vol: 0.2 }); },
+  roadWarn() { vibrate([60, 40, 60]); playTone({ type: 'square', from: 700, to: 500, dur: 0.15, vol: 0.15 }); },
+  personPass() { vibrate([20, 40, 20]); playTone({ type: 'triangle', from: 300, to: 280, dur: 0.25, vol: 0.12 }); },
+  carHorn() {
+    vibrate([120, 80, 120]);
+    playTone({ type: 'sawtooth', from: 330, dur: 0.5, vol: 0.22 });
+    playTone({ type: 'sawtooth', from: 330, start: 0.6, dur: 0.5, vol: 0.22 });
+  },
+  pickup() { vibrate(20); playTone({ from: 660, dur: 0.15, vol: 0.18 }); },
+  power() { vibrate([30, 20, 50]); playTone({ type: 'triangle', from: 300, to: 920, dur: 0.28, vol: 0.2 }); },
+  doorOpen() {
+    vibrate([30, 30, 60]);
+    [440, 554.37, 659.25, 880].forEach((f, i) => playTone({ from: f, start: i * 0.06, dur: 0.3, vol: 0.2 }));
+  },
+  missionComplete() {
+    vibrate([40, 30, 40, 30, 100]);
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => playTone({ type: 'triangle', from: f, start: i * 0.08, dur: 0.25, vol: 0.18 }));
+  },
+  gameOverSound() {
+    vibrate([120, 60, 200]);
+    [330, 277.18, 220, 146.83].forEach((f, i) => playTone({ type: 'sawtooth', from: f, start: i * 0.14, dur: 0.35, vol: 0.2 }));
+  }
+};
+
+// ===================== BRAILLE =====================
+const BRAILLE_MAP = {
+  '1,5':     { letter: 'E', dots: '1,5',     name: 'Porta di casa',      fn: castOpenDoor },
+  '2,3,4':   { letter: 'S', dots: '2,3,4',   name: 'Scatto sicuro',      fn: castDash },
+  '1,2':     { letter: 'B', dots: '1,2',     name: 'Bastone scudo',      fn: castShield },
+  '1,2,3,4': { letter: 'P', dots: '1,2,3,4', name: 'Chiamata di aiuto',  fn: castCallHelp },
+  '1,2,3,6': { letter: 'V', dots: '1,2,3,6', name: 'Voce guida',         fn: castVoiceGuide },
+  '1,4,5':   { letter: 'D', dots: '1,4,5',   name: 'Direzione',          fn: castDirection },
+  '1,2,4':   { letter: 'F', dots: '1,2,4',   name: 'Fermati e ascolta',  fn: castFreezeTraffic },
+  '1,2,3':   { letter: 'L', dots: '1,2,3',   name: 'Lettura cartelli',   fn: castReadSign },
+  '1,3,4':   { letter: 'M', dots: '1,3,4',   name: 'Mappa mentale',      fn: castMentalMap },
+  '1,4':     { letter: 'C', dots: '1,4',     name: 'Cane guida',         fn: castGuideDog },
+  '2,3,4,5': { letter: 'T', dots: '2,3,4,5', name: 'Taxi',               fn: castTaxi },
+  '1,2,4,5': { letter: 'G', dots: '1,2,4,5', name: 'Navigazione vocale', fn: castGPS }
+};
+const LETTER_UNLOCK = { 1: 'E', 2: 'S', 4: 'B', 6: 'P', 8: 'V', 10: 'D', 13: 'F', 16: 'L', 19: 'M', 22: 'C', 25: 'T', 28: 'G' };
+function letterInfo(letter) { return Object.values(BRAILLE_MAP).find(x => x.letter === letter); }
+
+// ===================== UTILITÀ =====================
+const TILE = 2.5;
+const TILE_M = 5;
+const P = 8;
+const VIEW_R = 16;
+const WALL_H = 2.2;
+
+const T = { SIDE: 0, BUILD: 1, DOOR: 2, CROSS: 3, ROAD: 4, INT: 5, META: 6, OPEN: 7 };
+const WALKABLE = new Set([T.SIDE, T.CROSS, T.ROAD, T.INT, T.META, T.OPEN]);
+const TILE_COST = { 0: 1, 7: 1, 6: 1, 3: 2, 5: 3, 4: 6 };
+
+const tkey = (x, z) => x + ',' + z;
+const mod = (n, m) => ((n % m) + m) % m;
+function hash2(x, y, s = 0) {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 1442695041);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function shuffle(arr, rng) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+// ===================== STATO =====================
+const overrides = new Map();
+const memorizedTiles = new Set();
+const tileMeshes = new Map();
+
+let campaign = freshCampaign();
+function freshCampaign() { return { index: 1, unlocked: [], prevHd: 0, lastSubType: null }; }
+let mission = null;
+
+let gameRunning = false;
+let isHelpOpen = false;
+let gameTime = 0;
+let threatLevel = 1.0;
+let spawnTimer = 0, carTimer = 0, itemTimer = 0, routeCheckTimer = 0, worldTimer = 0, stepTimer = 0;
+let wallBumpCooldown = 0;
+let taxiUsed = false;
+let mapMode = 'memory', mapTimer = 0;
+let nearbyDoor = null, nearbyDoorKey = null;
+let lastTileKey = null, lastTileType = null;
+let bannerTimeout = null;
+
+const player = {
+  x: 3.5 * TILE, z: 2.5 * TILE, dirX: 1, dirZ: 0, radius: 0.45, speed: 5.5,
+  hp: 100, maxHp: 100, supplies: 3, shield: false, dashTimer: 0, guideTimer: 0
+};
+
+// ===================== MONDO: TILE E REGOLE =====================
+function baseTile(tx, tz) {
+  const a = mod(tx, P), b = mod(tz, P);
+  const inH = b < 2, inV = a < 2;
+  if (inH && inV) return T.INT;
+  if (inH) return (a === 2 || a === 7) ? T.CROSS : T.ROAD;
+  if (inV) return (b === 2 || b === 7) ? T.CROSS : T.ROAD;
+  if (a === 2 || a === 7 || b === 2 || b === 7) return T.SIDE;
+  if ((a === 3 || a === 6 || b === 3 || b === 6) && hash2(tx, tz, 7) < 0.14) return T.DOOR;
+  return T.BUILD;
+}
+
+function tileType(tx, tz) {
+  const k = tkey(tx, tz);
+  if (overrides.has(k)) return overrides.get(k);
+  if (mission && mission.tx === tx && mission.tz === tz) return T.META;
+  return baseTile(tx, tz);
+}
+
+function staticKind(tx, tz) {
+  if (baseTile(tx, tz) !== T.SIDE) return null;
+  const a = mod(tx, P), b = mod(tz, P);
+  if (a === 7 && b >= 3 && b <= 6 && hash2(tx, tz, 11) < 0.16) return 'car';
+  if (b === 7 && a >= 3 && a <= 6 && hash2(tx, tz, 12) < 0.16) return 'car';
+  if (a === 2 && b >= 3 && b <= 6 && hash2(tx, tz, 13) < 0.05) return 'work';
+  return null;
+}
+
+function blocksAt(tx, tz) {
+  const t = tileType(tx, tz);
+  return t === T.BUILD || t === T.DOOR || staticKind(tx, tz) !== null;
+}
+
+function collidesWall(x, z, r) {
+  const minTx = Math.floor((x - r) / TILE), maxTx = Math.floor((x + r) / TILE);
+  const minTz = Math.floor((z - r) / TILE), maxTz = Math.floor((z + r) / TILE);
+  for (let tz = minTz; tz <= maxTz; tz++)
+    for (let tx = minTx; tx <= maxTx; tx++)
+      if (blocksAt(tx, tz)) return true;
+  return false;
+}
+
+function moveEntityWithWalls(ent, dx, dz) {
+  let hit = false;
+  const nx = ent.x + dx;
+  if (!collidesWall(nx, ent.z, ent.radius)) ent.x = nx; else hit = true;
+  const nz = ent.z + dz;
+  if (!collidesWall(ent.x, nz, ent.radius)) ent.z = nz; else hit = true;
+  if (hit && ent === player) {
+    memorizeArea(ent.x, ent.z, 3.2);
+    if (wallBumpCooldown <= 0) { wallBumpCooldown = 0.45; SoundFX.wallBump(); }
+  }
+}
+
+// ===================== ROUTING (Dijkstra) =====================
+class MinHeap {
+  constructor() { this.a = []; }
+  get size() { return this.a.length; }
+  push(v) {
+    const a = this.a; a.push(v);
+    let i = a.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (a[p][0] <= a[i][0]) break;
+      [a[p], a[i]] = [a[i], a[p]]; i = p;
+    }
+  }
+  pop() {
+    const a = this.a, top = a[0], last = a.pop();
+    if (a.length) {
+      a[0] = last;
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1, r = l + 1;
+        let m = i;
+        if (l < a.length && a[l][0] < a[m][0]) m = l;
+        if (r < a.length && a[r][0] < a[m][0]) m = r;
+        if (m === i) break;
+        [a[m], a[i]] = [a[i], a[m]]; i = m;
+      }
+    }
+    return top;
+  }
+}
+
+function findRoute(sx, sz, gx, gz) {
+  const M = 30;
+  const x0 = Math.min(sx, gx) - M, x1 = Math.max(sx, gx) + M;
+  const z0 = Math.min(sz, gz) - M, z1 = Math.max(sz, gz) + M;
+  const dist = new Map([[tkey(sx, sz), 0]]);
+  const prev = new Map();
+  const heap = new MinHeap();
+  heap.push([0, sx, sz]);
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  while (heap.size) {
+    const [d, x, z] = heap.pop();
+    if (x === gx && z === gz) break;
+    if (d > dist.get(tkey(x, z))) continue;
+    for (const [dx, dz] of DIRS) {
+      const nx = x + dx, nz = z + dz;
+      if (nx < x0 || nx > x1 || nz < z0 || nz > z1) continue;
+      const isGoal = nx === gx && nz === gz;
+      const t = tileType(nx, nz);
+      if (!isGoal && (!WALKABLE.has(t) || staticKind(nx, nz))) continue;
+      const nd = d + (TILE_COST[t] || 1);
+      const k = tkey(nx, nz);
+      if (nd < (dist.get(k) ?? Infinity)) {
+        dist.set(k, nd);
+        prev.set(k, tkey(x, z));
+        heap.push([nd, nx, nz]);
+      }
+    }
+  }
+  if (!dist.has(tkey(gx, gz))) return null;
+  const path = [];
+  let cur = tkey(gx, gz);
+  path.push([gx, gz]);
+  while (prev.has(cur)) {
+    cur = prev.get(cur);
+    const [a, b] = cur.split(',').map(Number);
+    path.push([a, b]);
+  }
+  return path.reverse();
+}
+
+function setRoute(m, route) {
+  m.route = route;
+  m.routeSet = new Set(route.map(([x, z]) => tkey(x, z)));
+}
+
+// ===================== MISSIONI =====================
+function minDistFor(i) { return 2 + Math.floor(i * 0.16); }
+
+const FIXED_SUB = {
+  1:   { type: 'sonar',  target: 3, label: 'Usa il bastone-Sonar 3 volte' },
+  2:   { type: 'pass',   target: 1, label: 'Supera una persona in senso contrario' },
+  3:   { type: 'cast',   target: 1, letter: 'E', label: 'Componi E (1,5) per aprire una porta' },
+  4:   { type: 'door',   target: 1, label: 'Apri 1 porta chiusa' },
+  5:   { type: 'cross',  target: 1, label: 'Attraversa sulle strisce pedonali' },
+  6:   { type: 'bypass', target: 1, label: "Aggira un'auto parcheggiata scendendo in carreggiata" },
+  7:   { type: 'pass',   target: 2, label: 'Supera 2 persone in senso contrario' },
+  100: { type: 'pass',   target: 3, label: 'FINALE: supera 3 persone prima della meta' }
+};
+const SUB_POOL = [
+  { type: 'sonar',  from: 1, base: 2, div: 25, label: n => `Usa il bastone-Sonar ${n} volte` },
+  { type: 'pass',   from: 2, base: 1, div: 30, label: n => `Supera ${n} person${n > 1 ? 'e' : 'a'} in senso contrario` },
+  { type: 'cross',  from: 2, base: 1, div: 35, label: n => `Attraversa ${n} volt${n > 1 ? 'e' : 'a'} sulle strisce` },
+  { type: 'door',   from: 4, base: 1, div: 30, label: n => `Apri ${n} port${n > 1 ? 'e' : 'a'} chiuse` },
+  { type: 'bypass', from: 5, base: 1, div: 30, label: n => `Aggira ${n} auto parcheggiat${n > 1 ? 'e' : 'a'} scendendo in carreggiata` },
+  { type: 'cast',   from: 3, base: 1, div: 20, label: n => `Usa ${n} volt${n > 1 ? 'e' : 'a'} un'azione Braille` }
+];
+
+function makeSub(i, rng) {
+  if (FIXED_SUB[i]) return { ...FIXED_SUB[i] };
+  const pool = SUB_POOL.filter(s => i >= s.from && s.type !== campaign.lastSubType);
+  const s = pool[Math.floor(rng() * pool.length)];
+  const n = s.base + Math.floor(i / s.div);
+  return { type: s.type, target: n, label: s.label(n) };
+}
+
+function pickTarget(i, rng) {
+  const minD = minDistFor(i);
+  const floorD = Math.max(minD, campaign.prevHd);
+  const ptx = Math.floor(player.x / TILE), ptz = Math.floor(player.z / TILE);
+  const pbx = Math.floor(ptx / P), pbz = Math.floor(ptz / P);
+  for (const R of [6, 10, 14]) {
+    const cands = [];
+    for (let dbx = -R; dbx <= R; dbx++)
+      for (let dbz = -R; dbz <= R; dbz++) {
+        const bx = pbx + dbx, bz = pbz + dbz;
+        const hd = Math.abs(bx) + Math.abs(bz);
+        const cd = Math.abs(dbx) + Math.abs(dbz);
+        if (cd >= 2 && cd <= R && hd >= floorD && hd <= floorD + 1) cands.push({ bx, bz, hd });
+      }
+    shuffle(cands, rng);
+    for (const c of cands) {
+      const tx = c.bx * P + 3, tz = c.bz * P + 3;
+      const route = findRoute(ptx, ptz, tx, tz);
+      if (route) return { tx, tz, route, hd: c.hd };
+    }
+  }
+  return null;
+}
+
+function startMission() {
+  const i = campaign.index;
+  const rng = mulberry32(20260604 + i * 7919);
+  const sub = makeSub(i, rng);
+  const tgt = pickTarget(i, rng);
+  const old = mission;
+  if (old) invalidateTile(old.tx, old.tz);
+
+  if (!tgt) {
+    mission = null;
+    updateMissionUI();
+    showBanner('Percorso non trovato: cammina ancora un po\'');
+    setTimeout(() => { if (gameRunning && !mission) startMission(); }, 1500);
+    return;
+  }
+  campaign.lastSubType = sub.type;
+  campaign.prevHd = tgt.hd;
+  mission = {
+    id: i, sub, tx: tgt.tx, tz: tgt.tz, hd: tgt.hd,
+    destDone: false, subDone: 0,
+    crossed: new Set(), passedCars: new Set()
+  };
+  setRoute(mission, tgt.route);
+  invalidateTile(tgt.tx, tgt.tz);
+  refreshUnlockedUI();
+  updateMissionUI();
+}
+
+function advanceSub(type, amount = 1, letter = null) {
+  if (!mission || mission.sub.type !== type) return;
+  if (mission.sub.letter && mission.sub.letter !== letter) return;
+  if (mission.subDone >= mission.sub.target) return;
+  mission.subDone += amount;
+  checkMissionComplete();
+}
+
+function checkMissionComplete() {
+  if (!mission) return;
+  if (!mission.destDone || mission.subDone < mission.sub.target) { updateMissionUI(); return; }
+
+  SoundFX.missionComplete();
+  const id = mission.id;
+  player.hp = Math.min(player.maxHp, player.hp + 10);
+  const letter = LETTER_UNLOCK[id];
+  if (letter && !campaign.unlocked.includes(letter)) {
+    campaign.unlocked.push(letter);
+    const info = letterInfo(letter);
+    player.supplies += 2;
+    showBanner(`NUOVA LETTERA ${letter} (${info.dots}): ${info.name.toUpperCase()}`);
+    refreshUnlockedUI();
+  } else {
+    player.supplies += 1;
+    showBanner(`TAPPA ${id} COMPLETATA! (+1 Rifornimento)`);
+  }
+
+  campaign.index++;
+  if (campaign.index > 100) { victoryScreen(); return; }
+  startMission();
+}
+
+function failSubProgress(msg) {
+  if (mission && mission.sub.type !== 'sonar') mission.subDone = 0;
+  showBanner(msg);
+  updateMissionUI();
+}
+
+function showBanner(text) {
+  const b = document.getElementById('unlock-banner');
+  b.textContent = text;
+  b.classList.add('show');
+  clearTimeout(bannerTimeout);
+  bannerTimeout = setTimeout(() => b.classList.remove('show'), 3600);
+}
+
+function updateMissionUI() {
+  const numEl = document.getElementById('mission-num');
+  const countEl = document.getElementById('mission-count');
+  const descEl = document.getElementById('mission-desc');
+  const bar = document.getElementById('mission-bar');
+  if (!mission) {
+    numEl.textContent = `Tappa ${campaign.index} / 100`;
+    countEl.textContent = '';
+    descEl.textContent = 'Preparazione del percorso…';
+    bar.style.width = '0%';
+    return;
+  }
+  const m = mission;
+  const subP = Math.min(m.sub.target, m.subDone);
+  const meters = (m.route.length - 1) * TILE_M;
+  numEl.textContent = `Tappa ${m.id} / 100`;
+  countEl.textContent = `${subP} / ${m.sub.target} • ${m.destDone ? 'meta ✓' : 'meta da raggiungere'}`;
+  descEl.textContent = m.sub.label + (m.destDone ? '' : ` — meta a ~${meters} m`);
+  bar.style.width = `${((subP / m.sub.target) * 0.5 + (m.destDone ? 0.5 : 0)) * 100}%`;
+}
+
+function refreshUnlockedUI() {
+  const count = campaign.unlocked.length;
+  document.getElementById('help-toggle').textContent = `▲ Lettere Braille (${count}/12)`;
+  document.getElementById('braille-console').classList.toggle('locked-state', count === 0);
+  const list = document.getElementById('help-list');
+  list.innerHTML = '';
+  if (count === 0) {
+    list.innerHTML = '<div style="grid-column:1/-1;color:#aaa;">Completa le tappe per imparare le lettere Braille.</div>';
+  } else {
+    for (const entry of Object.values(BRAILLE_MAP)) {
+      if (campaign.unlocked.includes(entry.letter)) {
+        const div = document.createElement('div');
+        div.innerHTML = `<b>${entry.letter}</b> (${entry.dots}): ${entry.name}`;
+        list.appendChild(div);
+      }
+    }
+  }
+  updateBrailleUI();
+}
+
+// ===================== THREE.JS =====================
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x030305);
+scene.fog = new THREE.FogExp2(0x030305, 0.035);
+
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 150);
+camera.position.set(0, 20.5, 9);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+container.appendChild(renderer.domElement);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+const matCache = new Map();
+function mat(color, emissive = 0x000000, em = 0) {
+  const k = color + '|' + emissive + '|' + em;
+  if (!matCache.has(k)) matCache.set(k, new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: em, roughness: 0.6 }));
+  return matCache.get(k);
+}
+
+const floorGeo = new THREE.PlaneGeometry(TILE, TILE); floorGeo.rotateX(-Math.PI / 2);
+const blockGeo = new THREE.BoxGeometry(TILE, WALL_H, TILE);
+const carGeo = new THREE.BoxGeometry(1.6, 0.9, 2.2);
+const workGeo = new THREE.BoxGeometry(1.0, 0.9, 1.0);
+const FLOOR_COLOR = { 0: 0x8e8e96, 3: 0xeeeeee, 4: 0x2b2b31, 5: 0x3d3d46, 6: 0xffd700, 7: 0xb89a6a };
+
+function buildTileMesh(tx, tz) {
+  const g = new THREE.Group();
+  const t = tileType(tx, tz), st = staticKind(tx, tz);
+  const wx = (tx + 0.5) * TILE, wz = (tz + 0.5) * TILE;
+  if (t === T.BUILD) {
+    const m = new THREE.Mesh(blockGeo, mat(0xdedede)); m.position.set(wx, WALL_H / 2, wz); g.add(m);
+  } else if (t === T.DOOR) {
+    const m = new THREE.Mesh(blockGeo, mat(0xc84bff, 0x7a1fd1, 0.8)); m.position.set(wx, WALL_H / 2, wz); g.add(m);
+  } else {
+    const f = new THREE.Mesh(floorGeo, mat(FLOOR_COLOR[t])); f.position.set(wx, 0.01, wz); g.add(f);
+  }
+  if (st === 'car') { const m = new THREE.Mesh(carGeo, mat(0x8a6a4a)); m.position.set(wx, 0.45, wz); g.add(m); }
+  if (st === 'work') { const m = new THREE.Mesh(workGeo, mat(0xffb000, 0x553300, 0.5)); m.position.set(wx, 0.45, wz); g.add(m); }
+  g.userData = { tx, tz };
+  g.visible = memorizedTiles.has(tkey(tx, tz));
+  scene.add(g);
+  return g;
+}
+
+function updateWorld() {
+  const ptx = Math.floor(player.x / TILE), ptz = Math.floor(player.z / TILE);
+  for (let dz = -VIEW_R; dz <= VIEW_R; dz++)
+    for (let dx = -VIEW_R; dx <= VIEW_R; dx++) {
+      const tx = ptx + dx, tz = ptz + dz, k = tkey(tx, tz);
+      if (!tileMeshes.has(k)) tileMeshes.set(k, buildTileMesh(tx, tz));
+    }
+  for (const [k, g] of tileMeshes) {
+    const { tx, tz } = g.userData;
+    if (Math.abs(tx - ptx) > VIEW_R + 3 || Math.abs(tz - ptz) > VIEW_R + 3) {
+      scene.remove(g); tileMeshes.delete(k);
+    } else {
+      g.visible = memorizedTiles.has(k);
+    }
+  }
+}
+
+function invalidateTile(tx, tz) {
+  const k = tkey(tx, tz);
+  const g = tileMeshes.get(k);
+  if (g) { scene.remove(g); tileMeshes.delete(k); }
+}
+
+function memorizeArea(x, z, r) {
+  const minTx = Math.floor((x - r) / TILE), maxTx = Math.floor((x + r) / TILE);
+  const minTz = Math.floor((z - r) / TILE), maxTz = Math.floor((z + r) / TILE);
+  for (let tz = minTz; tz <= maxTz; tz++)
+    for (let tx = minTx; tx <= maxTx; tx++) {
+      const wx = (tx + 0.5) * TILE, wz = (tz + 0.5) * TILE;
+      if (Math.hypot(wx - x, wz - z) <= r) {
+        const k = tkey(tx, tz);
+        memorizedTiles.add(k);
+        const g = tileMeshes.get(k);
+        if (g) g.visible = true;
+      }
+    }
+}
+
+// --- Giocatore, bastone e cane guida ---
+const playerGroup = new THREE.Group();
+const playerMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(0.45, 24, 24),
+  new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.9 })
+);
+playerMesh.position.y = 0.45;
+playerGroup.add(playerMesh);
+
+const shieldMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(0.75, 20, 20),
+  new THREE.MeshBasicMaterial({ color: 0x00f0ff, wireframe: true, transparent: true, opacity: 0.55 })
+);
+shieldMesh.position.y = 0.45;
+shieldMesh.visible = false;
+playerGroup.add(shieldMesh);
+
+const cane = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.3, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+cane.position.set(0.35, 0.6, 0.35);
+playerGroup.add(cane);
+
+const guideDogMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(0.3, 12, 12),
+  new THREE.MeshStandardMaterial({ color: 0xb08040, emissive: 0x4a2a10, emissiveIntensity: 0.6 })
+);
+guideDogMesh.position.set(-0.55, 0.3, 0.2);
+guideDogMesh.visible = false;
+playerGroup.add(guideDogMesh);
+
+const playerLight = new THREE.PointLight(0xffffff, 1.0, 6.5, 2);
+playerLight.position.set(0, 1.4, 0);
+playerGroup.add(playerLight);
+const sonarLight = new THREE.PointLight(0xd8f8ff, 0, 12, 1.6);
+sonarLight.position.set(0, 2.2, 0);
+playerGroup.add(sonarLight);
+scene.add(playerGroup);
+
+// ===================== ENTITÀ =====================
+const peds = [], cars = [], items = [], particles = [], sonarRings = [];
+const pedGeo = new THREE.CylinderGeometry(0.3, 0.35, 1.1, 10);
+const pedMat = mat(0xc9b59a, 0x2a2014, 0.4);
+const itemGeo = new THREE.SphereGeometry(0.2, 8, 8);
+const itemMat = new THREE.MeshBasicMaterial({ color: 0x00ff88 });
+const CAR_COLORS = [0xe0e0e0, 0x3b8cff, 0xff3b5c, 0x222222];
+
+function removeEntity(list, i) {
+  scene.remove(list[i].mesh);
+  list.splice(i, 1);
+}
+
+function spawnPedestrian() {
+  if (peds.length >= 6) return;
+  const ptx = Math.floor(player.x / TILE), ptz = Math.floor(player.z / TILE);
+  for (let tries = 0; tries < 12; tries++) {
+    const tx = ptx + Math.round((Math.random() * 2 - 1) * 12);
+    const tz = ptz + Math.round((Math.random() * 2 - 1) * 12);
+    const a = mod(tx, P), b = mod(tz, P);
+    let axis;
+    if ((a === 2 || a === 7) && b >= 3 && b <= 6) axis = 'z';
+    else if ((b === 2 || b === 7) && a >= 3 && a <= 6) axis = 'x';
+    else continue;
+    if (tileType(tx, tz) !== T.SIDE || staticKind(tx, tz)) continue;
+    const pv = axis === 'z' ? player.dirZ : player.dirX;
+    const dir = pv > 0.1 ? -1 : pv < -0.1 ? 1 : (Math.random() < 0.5 ? -1 : 1);
+    const mesh = new THREE.Mesh(pedGeo, pedMat);
+    mesh.visible = false;
+    scene.add(mesh);
+    peds.push({
+      axis, dir, x: (tx + 0.5) * TILE, z: (tz + 0.5) * TILE,
+      speed: 1.3 + Math.random() * 0.5, radius: 0.4, life: 30,
+      near: false, reveal: 0, frozen: 0, hitCool: 0, mesh
+    });
+    return;
+  }
+}
+
+function spawnCar() {
+  if (cars.length >= 4) return;
+  const ptx = Math.floor(player.x / TILE), ptz = Math.floor(player.z / TILE);
+  for (let tries = 0; tries < 12; tries++) {
+    const tx = ptx + Math.round((Math.random() * 2 - 1) * 16);
+    const tz = ptz + Math.round((Math.random() * 2 - 1) * 16);
+    const a = mod(tx, P), b = mod(tz, P);
+    let axis, dir, x, z;
+    if (a < 2 && b >= 3 && b <= 6) {
+      axis = 'z'; dir = a === 0 ? 1 : -1;
+      x = (tx + (a === 0 ? 0.3 : 0.7)) * TILE; z = (tz + 0.5) * TILE;
+    } else if (b < 2 && a >= 3 && a <= 6) {
+      axis = 'x'; dir = b === 0 ? 1 : -1;
+      z = (tz + (b === 0 ? 0.3 : 0.7)) * TILE; x = (tx + 0.5) * TILE;
+    } else continue;
+    const mesh = new THREE.Mesh(carGeo, mat(CAR_COLORS[Math.floor(Math.random() * CAR_COLORS.length)]));
+    if (axis === 'x') mesh.rotation.y = Math.PI / 2;
+    mesh.visible = false;
+    scene.add(mesh);
+    cars.push({
+      axis, dir, x, z, speed: 5 + Math.random() * 2.5, radius: 0.9,
+      life: 18, warned: false, frozen: 0, reveal: 0, mesh
+    });
+    return;
+  }
+}
+
+function spawnItem() {
+  if (items.length >= 4) return;
+  const ptx = Math.floor(player.x / TILE), ptz = Math.floor(player.z / TILE);
+  const tx = ptx + Math.round((Math.random() * 2 - 1) * 10);
+  const tz = ptz + Math.round((Math.random() * 2 - 1) * 10);
+  if (tileType(tx, tz) !== T.SIDE || staticKind(tx, tz)) return;
+  const mesh = new THREE.Mesh(itemGeo, itemMat);
+  mesh.position.set((tx + 0.5) * TILE, 0.6, (tz + 0.5) * TILE);
+  mesh.visible = false;
+  scene.add(mesh);
+  items.push({ x: (tx + 0.5) * TILE, z: (tz + 0.5) * TILE, mesh });
+}
+
+function spawnParticles(x, z, colorHex, count) {
+  const geo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
+  const m = new THREE.MeshBasicMaterial({ color: colorHex });
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const s = 1.5 + Math.random() * 4.5;
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.position.set(x, 0.45, z);
+    scene.add(mesh);
+    particles.push({ mesh, vx: Math.cos(a) * s, vy: 1.5 + Math.random() * 3, vz: Math.sin(a) * s, life: 0.45 + Math.random() * 0.25 });
+  }
+}
+
+function hitPlayer(amount, msg) {
+  SoundFX.bump();
+  if (player.shield) {
+    player.shield = false;
+    shieldMesh.visible = false;
+    showBanner('Scudo: urto assorbito');
+    return;
+  }
+  player.hp -= amount;
+  failSubProgress(msg);
+  if (player.hp <= 0) gameOver();
+}
+
+function updatePedestrians(dt) {
+  for (let i = peds.length - 1; i >= 0; i--) {
+    const p = peds[i];
+    p.life -= dt;
+    if (p.life <= 0) { removeEntity(peds, i); continue; }
+    p.reveal = Math.max(0, p.reveal - dt);
+    p.hitCool = Math.max(0, p.hitCool - dt);
+    if (p.frozen > 0) p.frozen -= dt;
+    else {
+      const step = p.dir * p.speed * dt;
+      const nx = p.axis === 'x' ? p.x + step : p.x;
+      const nz = p.axis === 'z' ? p.z + step : p.z;
+      const ntx = Math.floor(nx / TILE), ntz = Math.floor(nz / TILE);
+      if (tileType(ntx, ntz) === T.SIDE && !staticKind(ntx, ntz)) { p.x = nx; p.z = nz; }
+      else p.dir = -p.dir;
+    }
+    p.mesh.position.set(p.x, 0.55, p.z);
+    const dist = Math.hypot(p.x - player.x, p.z - player.z);
+    p.mesh.visible = p.reveal > 0 || dist < 3;
+
+    if (dist < 1.6) p.near = true;
+    else if (p.near && dist > 2.6) { p.near = false; advanceSub('pass', 1); }
+
+    if (dist < player.radius + p.radius && p.hitCool <= 0) {
+      if (player.guideTimer > 0) {
+        p.hitCool = 2;
+        showBanner('Il cane ti ha guidato attorno alla persona');
+      } else {
+        p.hitCool = 2;
+        p.near = false;
+        hitPlayer(15, 'Urto con una persona: sicurezza -15');
+      }
+    }
+  }
+}
+
+function updateCars(dt) {
+  for (let i = cars.length - 1; i >= 0; i--) {
+    const c = cars[i];
+    c.life -= dt;
+    c.reveal = Math.max(0, c.reveal - dt);
+    if (c.frozen > 0) c.frozen -= dt;
+    else if (c.axis === 'z') c.z += c.dir * c.speed * dt;
+    else c.x += c.dir * c.speed * dt;
+    c.mesh.position.set(c.x, 0.45, c.z);
+    const dist = Math.hypot(c.x - player.x, c.z - player.z);
+    if (c.life <= 0 || dist > 40) { removeEntity(cars, i); continue; }
+    c.mesh.visible = c.reveal > 0 || dist < 4;
+    if (!c.warned && dist < 7) { c.warned = true; SoundFX.carHorn(); }
+    if (dist < player.radius + c.radius * 0.6) {
+      removeEntity(cars, i);
+      hitPlayer(40, 'Veicolo in strada: sicurezza -40');
+    }
+  }
+}
+
+function updateItems() {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    it.mesh.rotation.y += 0.05;
+    it.mesh.visible = memorizedTiles.has(tkey(Math.floor(it.x / TILE), Math.floor(it.z / TILE)));
+    if (Math.hypot(it.x - player.x, it.z - player.z) < player.radius + 0.6) {
+      player.supplies++;
+      SoundFX.pickup();
+      spawnParticles(it.x, it.z, 0x00ff88, 12);
+      removeEntity(items, i);
+      updateBrailleUI();
+    }
+  }
+}
+
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const pt = particles[i];
+    pt.mesh.position.x += pt.vx * dt;
+    pt.mesh.position.y += pt.vy * dt;
+    pt.mesh.position.z += pt.vz * dt;
+    pt.vy -= 9.8 * dt;
+    pt.life -= dt;
+    if (pt.life <= 0) { scene.remove(pt.mesh); particles.splice(i, 1); }
+  }
+}
+
+// ===================== SONAR =====================
+function triggerSonar(x, z, maxRadius, duration = 0.65, isMega = false, countMission = false) {
+  SoundFX.sonar(isMega);
+  vibrate(isMega ? [40, 30, 80] : 25);
+  if (countMission) advanceSub('sonar', 1);
+
+  const ringGeo = new THREE.RingGeometry(0.2, 0.45, 48);
+  ringGeo.rotateX(-Math.PI / 2);
+  const ringMat = new THREE.MeshBasicMaterial({ color: isMega ? 0x00f0ff : 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
+  const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+  ringMesh.position.set(x, 0.05, z);
+  scene.add(ringMesh);
+  sonarRings.push({ x, z, mesh: ringMesh, mat: ringMat, radius: 0.5, maxRadius, speed: maxRadius / duration, hit: new Set() });
+
+  sonarLight.color.setHex(isMega ? 0x00f0ff : 0xffffff);
+  sonarLight.distance = maxRadius * 1.4;
+  sonarLight.intensity = isMega ? 3.5 : 2.4;
+}
+
+function updateSonar(dt) {
+  for (let i = sonarRings.length - 1; i >= 0; i--) {
+    const r = sonarRings[i];
+    r.radius += r.speed * dt;
+    const s = r.radius / 0.35;
+    r.mesh.scale.set(s, s, 1);
+    r.mat.opacity = Math.max(0, 1 - r.radius / r.maxRadius);
+    memorizeArea(r.x, r.z, r.radius);
+    for (const e of [...peds, ...cars]) {
+      if (r.hit.has(e)) continue;
+      const d = Math.hypot(e.x - r.x, e.z - r.z);
+      if (Math.abs(d - r.radius) < 0.8) {
+        r.hit.add(e);
+        e.reveal = 1.8;
+        if (e.radius < 0.5) SoundFX.personPass(); else SoundFX.carHorn();
+      }
+    }
+    if (r.radius >= r.maxRadius) { scene.remove(r.mesh); sonarRings.splice(i, 1); }
+  }
+  if (sonarLight.intensity > 0) sonarLight.intensity = Math.max(0, sonarLight.intensity - dt * 2.4);
+}
+
+// ===================== TILE EVENTS =====================
+function checkTileEvents() {
+  const tx = Math.floor(player.x / TILE), tz = Math.floor(player.z / TILE);
+  const k = tkey(tx, tz);
+  if (k === lastTileKey) return;
+  const t = tileType(tx, tz);
+  const prevT = lastTileType;
+  lastTileKey = k;
+  lastTileType = t;
+  if (!mission) return;
+
+  if (t === T.CROSS && prevT === T.SIDE && !mission.crossed.has(k)) {
+    mission.crossed.add(k);
+    advanceSub('cross', 1);
+  }
+
+  if (t === T.ROAD && prevT !== T.ROAD) {
+    SoundFX.roadWarn();
+    showBanner('Sei in carreggiata: attenzione alle auto');
+  }
+  if (t === T.ROAD) {
+    for (let dz = -1; dz <= 1; dz++)
+      for (let dx = -1; dx <= 1; dx++) {
+        if (staticKind(tx + dx, tz + dz) === 'car') {
+          const ck = tkey(tx + dx, tz + dz);
+          if (!mission.passedCars.has(ck)) { mission.passedCars.add(ck); advanceSub('bypass', 1); }
+        }
+      }
+  }
+
+  if (!mission.destDone && tx === mission.tx && tz === mission.tz) {
+    mission.destDone = true;
+    overrides.set(k, T.OPEN);
+    invalidateTile(tx, tz);
+    showBanner('Meta raggiunta!');
+    checkMissionComplete();
+  }
+}
+
+// ===================== PORTE E BRAILLE =====================
+function findNearestDoor(maxD) {
+  const ptx = Math.floor(player.x / TILE), ptz = Math.floor(player.z / TILE);
+  let best = null, bd = maxD;
+  for (let dz = -2; dz <= 2; dz++)
+    for (let dx = -2; dx <= 2; dx++) {
+      const tx = ptx + dx, tz = ptz + dz;
+      if (tileType(tx, tz) !== T.DOOR) continue;
+      const d = Math.hypot((tx + 0.5) * TILE - player.x, (tz + 0.5) * TILE - player.z);
+      if (d < bd) { bd = d; best = { tx, tz }; }
+    }
+  return best;
+}
+
+function openDoor(d) {
+  const k = tkey(d.tx, d.tz);
+  overrides.set(k, T.OPEN);
+  invalidateTile(d.tx, d.tz);
+  SoundFX.doorOpen();
+  spawnParticles((d.tx + 0.5) * TILE, (d.tz + 0.5) * TILE, 0xc84bff, 20);
+  triggerSonar((d.tx + 0.5) * TILE, (d.tz + 0.5) * TILE, 6, 0.5);
+  advanceSub('door', 1);
+  showBanner('Porta aperta: puoi entrare');
+}
+
+function castOpenDoor() {
+  const d = findNearestDoor(4);
+  if (!d) { showBanner('Nessuna porta chiusa qui vicino'); return false; }
+  openDoor(d);
+  return true;
+}
+function castDash() {
+  SoundFX.power();
+  player.dashTimer = 0.35;
+  triggerSonar(player.x, player.z, 6.5, 0.4);
+  return true;
+}
+function castShield() {
+  SoundFX.power();
+  player.shield = true;
+  shieldMesh.visible = true;
+  spawnParticles(player.x, player.z, 0x00f0ff, 18);
+  return true;
+}
+function castCallHelp() {
+  SoundFX.power();
+  let n = 0;
+  for (const p of peds) {
+    if (Math.hypot(p.x - player.x, p.z - player.z) < 7 * TILE / 2.5) { p.frozen = 3; n++; }
+  }
+  showBanner(n ? 'Hai chiesto aiuto: le persone vicine si fermano' : 'Nessuno nelle vicinanze');
+  return true;
+}
+function turnWord(p, n) {
+  const dot = p[0] * n[0] + p[1] * n[1];
+  if (dot > 0) return 'prosegui dritto';
+  if (dot < 0) return 'torna indietro';
+  const cross = p[0] * n[1] - p[1] * n[0];
+  return cross > 0 ? 'gira a destra' : 'gira a sinistra';
+}
+function nextTurnText() {
+  if (!mission || !mission.route) return 'Percorso non disponibile';
+  const ptx = Math.floor(player.x / TILE), ptz = Math.floor(player.z / TILE);
+  const r = mission.route;
+  const idx = r.findIndex(([x, z]) => x === ptx && z === ptz);
+  if (idx < 0) return 'Fuori percorso: ricalcolo in corso';
+  let prev = null;
+  for (let k = idx; k < r.length - 1; k++) {
+    const d = [r[k + 1][0] - r[k][0], r[k + 1][1] - r[k][1]];
+    if (prev && (d[0] !== prev[0] || d[1] !== prev[1])) {
+      return `Tra ${(k - idx) * TILE_M} m: ${turnWord(prev, d)}`;
+    }
+    prev = d;
+  }
+  return `Meta tra ${(r.length - 1 - idx) * TILE_M} m`;
+}
+function castVoiceGuide() {
+  SoundFX.power();
+  showBanner(nextTurnText());
+  return true;
+}
+function castDirection() {
+  SoundFX.power();
+  if (!mission) return false;
+  const wx = (mission.tx + 0.5) * TILE, wz = (mission.tz + 0.5) * TILE;
+  const dx = wx - player.x, dz = wz - player.z;
+  const label = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 'Est' : 'Ovest') : (dz > 0 ? 'Sud' : 'Nord');
+  const meters = Math.round(Math.hypot(dx, dz) / TILE * TILE_M);
+  showBanner(`Meta a ~${meters} m verso ${label}`);
+  return true;
+}
+function castFreezeTraffic() {
+  SoundFX.power();
+  let n = 0;
+  for (const c of cars) {
+    if (Math.hypot(c.x - player.x, c.z - player.z) < 16) { c.frozen = 4; n++; }
+  }
+  showBanner(n ? 'Il traffico si ferma per qualche secondo' : 'Nessun veicolo vicino');
+  return true;
+}
+function castReadSign() {
+  SoundFX.power();
+  memorizeArea(player.x, player.z, 8);
+  const ptx = Math.floor(player.x / TILE), ptz = Math.floor(player.z / TILE);
+  let best = Infinity;
+  for (let dz = -8; dz <= 8; dz++)
+    for (let dx = -8; dx <= 8; dx++) {
+      if (baseTile(ptx + dx, ptz + dz) === T.INT) {
+        const d = Math.hypot(dx, dz) * TILE_M;
+        if (d < best) best = d;
+      }
+    }
+  showBanner(best < Infinity ? `Incrocio a ~${Math.round(best)} m: strisce segnalate` : 'Nessun incrocio vicino');
+  return true;
+}
+function castMentalMap() {
+  SoundFX.power();
+  mapMode = 'memory';
+  mapTimer = 5;
+  document.getElementById('minimap-canvas').classList.remove('hidden');
+  return true;
+}
+function castGuideDog() {
+  SoundFX.power();
+  player.guideTimer = 12;
+  guideDogMesh.visible = true;
+  showBanner('Il cane guida è al tuo fianco per 12 secondi');
+  return true;
+}
+function castTaxi() {
+  SoundFX.power();
+  if (taxiUsed || !mission) { showBanner('Hai già usato il taxi in questa tappa'); return false; }
+  const ptx = Math.floor(player.x / TILE), ptz = Math.floor(player.z / TILE);
+  const idx = mission.route.findIndex(([x, z]) => x === ptx && z === ptz);
+  if (idx < 0) { showBanner('Il taxi non trova la strada: torna sul percorso'); return false; }
+  const target = mission.route[Math.min(mission.route.length - 1, idx + 8)];
+  taxiUsed = true;
+  player.x = (target[0] + 0.5) * TILE;
+  player.z = (target[1] + 0.5) * TILE;
+  spawnParticles(player.x, player.z, 0xffd700, 16);
+  memorizeArea(player.x, player.z, 3);
+  showBanner('Il taxi ti ha portato avanti di circa 40 m');
+  return true;
+}
+function castGPS() {
+  SoundFX.power();
+  mapMode = 'route';
+  mapTimer = 8;
+  document.getElementById('minimap-canvas').classList.remove('hidden');
+  showBanner('Navigazione attiva: percorso sulla mappa');
+  return true;
+}
+
+// --- Console Braille ---
+let selectedDots = new Set();
+const dotBtns = document.querySelectorAll('.dot-btn');
+const detectedLabel = document.getElementById('detected-letter');
+const btnCast = document.getElementById('btn-cast');
+const btnClear = document.getElementById('btn-clear');
+const consoleBox = document.getElementById('braille-console');
+
+function updateBrailleUI() {
+  if (campaign.unlocked.length === 0) {
+    detectedLabel.textContent = 'Bloccata (solo bastone)';
+    btnCast.disabled = true;
+    btnCast.textContent = 'Usa';
+    btnCast.classList.remove('gate-mode');
+    return;
+  }
+  const key = Array.from(selectedDots).sort().join(',');
+  const match = BRAILLE_MAP[key];
+
+  if (match && match.letter === 'E' && nearbyDoor && campaign.unlocked.includes('E')) {
+    detectedLabel.innerHTML = `<span style="color:var(--gate)">APRI PORTA</span>`;
+    btnCast.disabled = false;
+    btnCast.textContent = 'Apri';
+    btnCast.classList.add('gate-mode');
+    consoleBox.classList.add('gate-ready');
+    return;
+  }
+  btnCast.textContent = 'Usa';
+  btnCast.classList.remove('gate-mode');
+  consoleBox.classList.remove('gate-ready');
+
+  if (match) {
+    if (campaign.unlocked.includes(match.letter)) {
+      detectedLabel.innerHTML = `<span style="color:var(--accent)">${match.letter}</span> — ${match.name}`;
+      btnCast.disabled = false;
+    } else {
+      detectedLabel.innerHTML = `<span style="color:#ff5e7e">${match.letter}</span> (non ancora appresa)`;
+      btnCast.disabled = true;
+    }
+  } else {
+    detectedLabel.textContent = selectedDots.size === 0 ? 'Tocca i punti' : 'Non valida';
+    btnCast.disabled = true;
+  }
+}
+
+dotBtns.forEach(btn => {
+  btn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    initAudio();
+    const d = btn.dataset.dot;
+    const isActive = !selectedDots.has(d);
+    if (isActive) { selectedDots.add(d); btn.classList.add('active'); }
+    else { selectedDots.delete(d); btn.classList.remove('active'); }
+    SoundFX.dot(Number(d), isActive);
+    updateBrailleUI();
+  });
+});
+
+function clearBraille() {
+  selectedDots.clear();
+  dotBtns.forEach(b => b.classList.remove('active'));
+  updateBrailleUI();
+}
+
+function activateBraillePower() {
+  const key = Array.from(selectedDots).sort().join(',');
+  const match = BRAILLE_MAP[key];
+  if (!match || !gameRunning || isHelpOpen) return;
+  if (!campaign.unlocked.includes(match.letter)) return;
+  if (match.letter !== 'E' && player.supplies <= 0) {
+    showBanner('Rifornimenti esauriti: raccogline altri');
+    return;
+  }
+  const ok = match.fn();
+  if (!ok) return;
+  if (match.letter !== 'E') player.supplies--;
+  advanceSub('cast', 1, match.letter);
+  clearBraille();
+}
+
+btnClear.addEventListener('pointerdown', (e) => { e.stopPropagation(); clearBraille(); });
+btnCast.addEventListener('pointerdown', (e) => { e.stopPropagation(); activateBraillePower(); });
+
+// ===================== MENÙ HELP =====================
+const helpModal = document.getElementById('help-modal');
+function openHelpModal() {
+  isHelpOpen = true;
+  joyTouchId = null;
+  joyVec = { x: 0, z: 0 };
+  joyStick.style.transform = 'translate(-50%, -50%)';
+  helpModal.classList.remove('hidden');
+}
+function closeHelpModal() {
+  isHelpOpen = false;
+  helpModal.classList.add('hidden');
+}
+
+document.getElementById('btn-help-open').addEventListener('click', (e) => {
+  e.stopPropagation();
+  openHelpModal();
+});
+document.getElementById('btn-help-close').addEventListener('click', (e) => {
+  e.stopPropagation();
+  closeHelpModal();
+});
+helpModal.addEventListener('click', (e) => {
+  if (e.target === helpModal) closeHelpModal();
+});
+
+// ===================== JOYSTICK, SONAR, TASTIERA =====================
+const joyZone = document.getElementById('joystick-zone');
+const joyStick = document.getElementById('joystick-stick');
+let joyVec = { x: 0, z: 0 };
+let joyTouchId = null;
+
+joyZone.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  initAudio();
+  const touch = e.changedTouches[0];
+  joyTouchId = touch.identifier;
+  updateJoystick(touch);
+}, { passive: false });
+
+joyZone.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  for (const touch of e.changedTouches) {
+    if (touch.identifier === joyTouchId) { updateJoystick(touch); break; }
+  }
+}, { passive: false });
+
+function resetJoystick(e) {
+  for (const touch of e.changedTouches) {
+    if (touch.identifier === joyTouchId) {
+      joyTouchId = null;
+      joyVec = { x: 0, z: 0 };
+      joyStick.style.transform = 'translate(-50%, -50%)';
+      break;
+    }
+  }
+}
+joyZone.addEventListener('touchend', resetJoystick);
+joyZone.addEventListener('touchcancel', resetJoystick);
+
+function updateJoystick(touch) {
+  const rect = joyZone.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const maxR = 40;
+  let dx = touch.clientX - cx;
+  let dy = touch.clientY - cy;
+  const dist = Math.hypot(dx, dy);
+  if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+  joyStick.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+  joyVec.x = dx / maxR;
+  joyVec.z = dy / maxR;
+}
+
+document.getElementById('btn-sonar-touch').addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  initAudio();
+  if (gameRunning && !isHelpOpen) triggerSonar(player.x, player.z, 8.5, 0.55, false, true);
+});
+
+const keys = {};
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Escape' && isHelpOpen) { closeHelpModal(); return; }
+  if (e.code === 'Space' && gameRunning && !isHelpOpen) {
+    e.preventDefault();
+    initAudio();
+    triggerSonar(player.x, player.z, 8.5, 0.55, false, true);
+  }
+  if (e.code === 'Enter' && gameRunning && !isHelpOpen) activateBraillePower();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+document.getElementById('help-toggle').addEventListener('click', () => {
+  document.getElementById('help-list').classList.toggle('hidden');
+});
+
+// ===================== LOOP =====================
+let lastTime = 0;
+
+function update(dt) {
+  if (!gameRunning || isHelpOpen) return;
+  gameTime += dt;
+  if (wallBumpCooldown > 0) wallBumpCooldown -= dt;
+  if (player.dashTimer > 0) player.dashTimer -= dt;
+  if (player.guideTimer > 0) {
+    player.guideTimer -= dt;
+    if (player.guideTimer <= 0) guideDogMesh.visible = false;
+  }
+  if (mapTimer > 0) {
+    mapTimer -= dt;
+    drawMinimap();
+    if (mapTimer <= 0) document.getElementById('minimap-canvas').classList.add('hidden');
+  }
+  threatLevel = 1 + campaign.index * 0.02 + gameTime / 90;
+
+  spawnTimer += dt;
+  if (spawnTimer >= Math.max(1.6, 3.2 - threatLevel * 0.3)) { spawnTimer = 0; spawnPedestrian(); }
+  carTimer += dt;
+  if (carTimer >= Math.max(2.5, 5 - threatLevel * 0.3)) { carTimer = 0; spawnCar(); }
+  itemTimer += dt;
+  if (itemTimer >= 9) { itemTimer = 0; spawnItem(); }
+
+  let ix = joyVec.x, iz = joyVec.z;
+  if (keys['ArrowUp']) iz -= 1;
+  if (keys['ArrowDown']) iz += 1;
+  if (keys['ArrowLeft']) ix -= 1;
+  if (keys['ArrowRight']) ix += 1;
+  const mag = Math.hypot(ix, iz);
+  if (mag > 0.08) {
+    if (mag > 1) { ix /= mag; iz /= mag; }
+    const n = Math.hypot(ix, iz);
+    player.dirX = ix / n;
+    player.dirZ = iz / n;
+    const sp = player.dashTimer > 0 ? player.speed * 2.6 : player.speed;
+    moveEntityWithWalls(player, ix * sp * dt, iz * sp * dt);
+    memorizeArea(player.x, player.z, 2.7);
+    stepTimer += dt;
+    if (stepTimer >= 0.45) { stepTimer = 0; SoundFX.step(); }
+  }
+
+  checkTileEvents();
+
+  routeCheckTimer -= dt;
+  if (mission && routeCheckTimer <= 0) {
+    routeCheckTimer = 3;
+    const ptx = Math.floor(player.x / TILE), ptz = Math.floor(player.z / TILE);
+    if (!mission.routeSet.has(tkey(ptx, ptz))) {
+      const r = findRoute(ptx, ptz, mission.tx, mission.tz);
+      if (r) { setRoute(mission, r); showBanner('Ricalcolo il percorso'); updateMissionUI(); }
+    }
+  }
+
+  const nd = findNearestDoor(4);
+  const ndk = nd ? tkey(nd.tx, nd.tz) : null;
+  if (ndk !== nearbyDoorKey) {
+    nearbyDoorKey = ndk;
+    nearbyDoor = nd;
+    const prompt = document.getElementById('gate-prompt');
+    if (nd) {
+      prompt.textContent = 'PORTA CHIUSA: componi E (1,5) per aprirla';
+      prompt.classList.remove('hidden');
+    } else {
+      prompt.classList.add('hidden');
+    }
+    updateBrailleUI();
+  }
+
+  worldTimer -= dt;
+  if (worldTimer <= 0) { worldTimer = 0.2; updateWorld(); }
+  playerGroup.position.set(player.x, 0, player.z);
+  camera.position.set(player.x, 20.5, player.z + 9);
+  camera.lookAt(player.x, 0, player.z);
+
+  updatePedestrians(dt);
+  updateCars(dt);
+  updateSonar(dt);
+  updateItems();
+  updateParticles(dt);
+
+  document.getElementById('val-safe').textContent = Math.max(0, Math.ceil(player.hp));
+  document.getElementById('val-sup').textContent = player.supplies;
+  const ptx = Math.floor(player.x / TILE), ptz = Math.floor(player.z / TILE);
+  document.getElementById('val-dist').textContent = Math.round(Math.hypot(ptx - 3, ptz - 2) * TILE_M) + ' m';
+  document.getElementById('val-lvl').textContent = threatLevel.toFixed(1) + 'x';
+  updateMissionUI();
+}
+
+function drawMinimap() {
+  const c = document.getElementById('minimap-canvas');
+  const g = c.getContext('2d');
+  const S = 115;
+  g.clearRect(0, 0, S, S);
+  const ptx = Math.floor(player.x / TILE), ptz = Math.floor(player.z / TILE);
+  const range = 14;
+  const cell = S / (range * 2);
+  const routeSet = mapMode === 'route' && mission ? mission.routeSet : null;
+
+  for (let dz = -range; dz <= range; dz++)
+    for (let dx = -range; dx <= range; dx++) {
+      const tx = ptx + dx, tz = ptz + dz, k = tkey(tx, tz);
+      if (!memorizedTiles.has(k)) continue;
+      const t = tileType(tx, tz);
+      let col = null;
+      if (t === T.BUILD) col = 'rgba(255,255,255,0.65)';
+      else if (t === T.DOOR) col = '#c84bff';
+      else if (t === T.META) col = '#ffd700';
+      else if (t === T.CROSS) col = '#00f0ff';
+      else if (t === T.ROAD || t === T.INT) col = 'rgba(120,120,140,0.5)';
+      if (routeSet && routeSet.has(k)) col = '#00ff88';
+      if (col) { g.fillStyle = col; g.fillRect((dx + range) * cell, (dz + range) * cell, cell, cell); }
+    }
+  g.fillStyle = '#ffffff';
+  g.fillRect(range * cell, range * cell, cell + 1, cell + 1);
+}
+
+// ===================== RESET / GAME OVER / VITTORIA =====================
+function wipeAll() {
+  campaign = freshCampaign();
+  mission = null;
+  overrides.clear();
+  memorizedTiles.clear();
+  try {
+    localStorage.removeItem('echo_braille_save_v1');
+    localStorage.removeItem('echo_braille_save_v2');
+  } catch (e) {}
+}
+
+function resetGame() {
+  wipeAll();
+  for (const g of tileMeshes.values()) scene.remove(g);
+  tileMeshes.clear();
+  [...peds, ...cars, ...items].forEach(e => scene.remove(e.mesh));
+  peds.length = 0; cars.length = 0; items.length = 0;
+  sonarRings.forEach(r => scene.remove(r.mesh)); sonarRings.length = 0;
+  particles.forEach(p => scene.remove(p.mesh)); particles.length = 0;
+
+  player.x = 3.5 * TILE; player.z = 2.5 * TILE;
+  player.dirX = 1; player.dirZ = 0;
+  player.hp = 100; player.supplies = 3;
+  player.shield = false; shieldMesh.visible = false;
+  player.dashTimer = 0; player.guideTimer = 0; guideDogMesh.visible = false;
+  taxiUsed = false;
+  gameTime = 0; threatLevel = 1;
+  spawnTimer = 0; carTimer = 0; itemTimer = 0; routeCheckTimer = 0; worldTimer = 0; stepTimer = 0;
+  lastTileKey = null; lastTileType = null;
+  nearbyDoor = null; nearbyDoorKey = null;
+  document.getElementById('gate-prompt').classList.add('hidden');
+  document.getElementById('minimap-canvas').classList.add('hidden');
+  mapTimer = 0;
+
+  clearBraille();
+  memorizeArea(player.x, player.z, 4.5);
+  updateWorld();
+  startMission();
+  refreshUnlockedUI();
+  triggerSonar(player.x, player.z, 7.5, 0.7);
+  gameRunning = true;
+}
+
+function gameOver() {
+  gameRunning = false;
+  SoundFX.gameOverSound();
+  const reached = Math.min(100, campaign.index);
+  const unlockedCount = campaign.unlocked.length;
+  wipeAll();
+
+  const overlay = document.getElementById('overlay');
+  overlay.classList.remove('hidden');
+  document.getElementById('overlay-sub').classList.add('hidden');
+  const title = overlay.querySelector('h1');
+  title.textContent = 'PERCORSO INTERROTTO';
+  title.style.color = '#ff3b5c';
+  const txt = document.getElementById('overlay-text');
+  txt.classList.remove('hidden');
+  txt.innerHTML =
+    `Tappa raggiunta: <b>${reached} / 100</b> • Lettere apprese: <b>${unlockedCount} / 12</b><br><br>` +
+    `<span style="color:#ff5e7e; font-weight:600;">Tutti i progressi sono stati cancellati. Il percorso ricomincia dalla partenza.</span>`;
+  document.getElementById('btn-start').textContent = 'RICOMINCIA';
+}
+
+function victoryScreen() {
+  gameRunning = false;
+  SoundFX.missionComplete();
+  wipeAll();
+
+  const overlay = document.getElementById('overlay');
+  overlay.classList.remove('hidden');
+  document.getElementById('overlay-sub').classList.add('hidden');
+  const title = overlay.querySelector('h1');
+  title.textContent = '100 TAPPE COMPLETATE!';
+  title.style.color = '#00ff88';
+  const txt = document.getElementById('overlay-text');
+  txt.classList.remove('hidden');
+  txt.innerHTML =
+    `Hai padroneggiato tutte le <b>12 lettere Braille</b> e completato l'intero percorso in autonomia.`;
+  document.getElementById('btn-start').textContent = 'NUOVA PARTITA';
+}
+
+document.getElementById('btn-start').addEventListener('click', () => {
+  initAudio();
+  if (document.documentElement.requestFullscreen && window.innerWidth < 950) {
+    document.documentElement.requestFullscreen().catch(() => {});
+  }
+  document.getElementById('overlay').classList.add('hidden');
+  resetGame();
+});
+
+function animate(timestamp) {
+  const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+  lastTime = timestamp;
+  update(dt);
+  renderer.render(scene, camera);
+  requestAnimationFrame(animate);
+}
+refreshUnlockedUI();
+updateMissionUI();
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
